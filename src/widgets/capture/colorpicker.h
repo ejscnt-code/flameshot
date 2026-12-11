@@ -11,6 +11,7 @@ class ColorPicker : public ColorPickerWidget
 public:
     explicit ColorPicker(QWidget* parent = nullptr);
     void setNewColor();
+    void setCurrentColor(const QColor& color);
 signals:
     void colorSelected(QColor c);
 

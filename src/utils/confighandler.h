@@ -94,6 +94,9 @@ public:
     CONFIG_GETTER_SETTER(drawThickness, setDrawThickness, int)
     CONFIG_GETTER_SETTER(drawFontSize, setDrawFontSize, int)
     CONFIG_GETTER_SETTER(drawCircleCounterSize, setDrawCircleCounterSize, int)
+    CONFIG_GETTER_SETTER(drawCircleCounterOffset,
+                         setDrawCircleCounterOffset,
+                         int)
     CONFIG_GETTER_SETTER(drawCircleCounterOutline,
                          setDrawCircleCounterOutline,
                          bool)
@@ -167,6 +170,8 @@ public:
     void setAllTheButtons();
     void setToolSize(CaptureTool::Type toolType, int size);
     int toolSize(CaptureTool::Type toolType);
+    void setToolColor(CaptureTool::Type toolType, const QColor& color);
+    QColor toolColor(CaptureTool::Type toolType);
 
     // DEFAULTS
     QString filenamePatternDefault();

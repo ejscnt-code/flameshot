@@ -10,9 +10,16 @@
 
 namespace {
 #define PADDING_VALUE 2
-#define THICKNESS_OFFSET 15
+// Original value of drawCircleCounterOffset: the radius of the bubble is
+// size + offset
+#define DEFAULT_THICKNESS_OFFSET 15
 int const MIN_COUNTER = 1;
 int const MAX_COUNTER = 999;
+
+int thicknessOffset()
+{
+    return ConfigHandler().drawCircleCounterOffset();
+}
 }
 
 CircleCountTool::CircleCountTool(QObject* parent)
@@ -39,7 +46,7 @@ bool CircleCountTool::isValid() const
 
 QRect CircleCountTool::mousePreviewRect(const CaptureContext& context) const
 {
-    int width = (context.toolSize + THICKNESS_OFFSET) * 2;
+    int width = (context.toolSize + thicknessOffset()) * 2;
     QRect rect(0, 0, width, width);
     rect.moveCenter(context.mousePos);
     return rect;
@@ -50,7 +57,7 @@ QRect CircleCountTool::boundingRect() const
     if (!isValid()) {
         return {};
     }
-    int bubble_size = size() + THICKNESS_OFFSET + PADDING_VALUE;
+    int bubble_size = size() + thicknessOffset() + PADDING_VALUE;
 
     int line_pos_min_x =
       std::min(points().first.x() - bubble_size, points().second.x());
@@ -110,7 +117,8 @@ void CircleCountTool::process(QPainter& painter, const QPixmap& pixmap)
     QColor antiContrastColor =
       ColorUtils::colorIsDark(color()) ? Qt::black : Qt::white;
 
-    int bubble_size = size() + THICKNESS_OFFSET;
+    const int offset = thicknessOffset();
+    int bubble_size = size() + offset;
 
     QLineF line(points().first, points().second);
     // if the mouse is outside of the bubble, draw the pointer
@@ -146,10 +154,17 @@ void CircleCountTool::process(QPainter& painter, const QPixmap& pixmap)
     }
     painter.setBrush(color());
     painter.drawEllipse(points().first, bubble_size, bubble_size);
-    QRect textRect = QRect(points().first.x() - bubble_size / 2,
-                           points().first.y() - bubble_size / 2,
-                           bubble_size,
-                           bubble_size);
+    // With the original offset the number area is as wide as the radius. For
+    // smaller bubbles use the square that fits inside the circle (about 1.4 x
+    // the radius) so the number is still readable
+    int textSide = bubble_size;
+    if (offset < DEFAULT_THICKNESS_OFFSET) {
+        textSide = qRound(bubble_size * 1.4);
+    }
+    QRect textRect = QRect(points().first.x() - textSide / 2,
+                           points().first.y() - textSide / 2,
+                           textSide,
+                           textSide);
     auto new_font = orig_font;
     auto fontSize = bubble_size;
     new_font.setPixelSize(fontSize);
@@ -188,7 +203,7 @@ void CircleCountTool::paintMousePreview(QPainter& painter,
 
     // Thickness for pen is *2 to range from radius to diameter to match the
     // ellipse draw function
-    auto const previewWidth = (size() + THICKNESS_OFFSET) * 2;
+    auto const previewWidth = (size() + thicknessOffset()) * 2;
     painter.save();
     painter.setOpacity(0.35);
     painter.setPen(

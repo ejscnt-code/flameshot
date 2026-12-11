@@ -114,23 +114,42 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     // Filename Editor tab
     OPTION("filenamePattern"             ,FilenamePattern    ( {}            )),
     // Others
-    // drawThickness shared by Pencil, Line, Arrow, Rectangular Selection, Circle
+    // drawThickness is the initial size of Pencil, Line, Arrow, Rectangular
+    // Selection and Circle. Each one has its own key below, which is used
+    // once it exists
     OPTION("drawThickness"               ,LowerBoundedInt    ( 1, 3          )),
+    OPTION("drawThicknessPencil"         ,LowerBoundedInt    ( 1, 3          )),
+    OPTION("drawThicknessLine"           ,LowerBoundedInt    ( 1, 3          )),
+    OPTION("drawThicknessArrow"          ,LowerBoundedInt    ( 1, 3          )),
+    OPTION("drawThicknessSelection"      ,LowerBoundedInt    ( 1, 3          )),
+    OPTION("drawThicknessCircle"         ,LowerBoundedInt    ( 1, 3          )),
     OPTION("drawFontSize"                ,LowerBoundedInt    ( 1, 8          )),
     OPTION("drawCircleCounterSize"       ,LowerBoundedInt    ( 1, 1          )),
+    // Radius of the circle counter = size + offset. 15 is the original value
+    OPTION("drawCircleCounterOffset"     ,LowerBoundedInt    ( 0, 15         )),
     OPTION("drawCircleCounterOutline"    ,Bool               ( true          )),
     OPTION("drawPixelateSize"            ,LowerBoundedInt    ( 1, 2          )),
     OPTION("drawRectangleSize"           ,LowerBoundedInt    ( 1, 1          )),
     OPTION("drawMarkerSize"              ,LowerBoundedInt    ( 1, 5          )),
     OPTION("drawColor"                   ,Color              ( Qt::red       )),
-    OPTION("userColors"                  ,UserColors         ( 3, 17         )),
+    // Per-tool colors. If missing, drawColor is used as the initial value
+    OPTION("drawColorPencil"             ,Color              ( Qt::red       )),
+    OPTION("drawColorLine"               ,Color              ( Qt::red       )),
+    OPTION("drawColorArrow"              ,Color              ( Qt::red       )),
+    OPTION("drawColorSelection"          ,Color              ( Qt::red       )),
+    OPTION("drawColorRectangle"          ,Color              ( Qt::red       )),
+    OPTION("drawColorCircle"             ,Color              ( Qt::red       )),
+    OPTION("drawColorMarker"             ,Color              ( Qt::red       )),
+    OPTION("drawColorText"               ,Color              ( Qt::red       )),
+    OPTION("drawColorCircleCounter"      ,Color              ( Qt::red       )),
+    OPTION("userColors"                 ,UserColors         ( 3, 17         )),
     OPTION("ignoreUpdateToVersion"       ,String             ( ""            )),
     OPTION("keepOpenAppLauncher"         ,Bool               ( false         )),
     OPTION("fontFamily"                  ,String             ( ""            )),
     // PREDEFINED_COLOR_PALETTE_LARGE is defined in src/CMakeList.txt file and can be overwritten in GitHub actions
     OPTION("predefinedColorPaletteLarge", Bool               ( PREDEFINED_COLOR_PALETTE_LARGE )),
-    // NOTE: If another tool size is added besides drawThickness and
-    // drawFontSize, remember to update ConfigHandler::toolSize
+    // NOTE: If another tool size is added, remember to update
+    // ConfigHandler::toolSize and ConfigHandler::setToolSize
     OPTION("copyOnDoubleClick"           ,Bool               ( false         )),
     OPTION("uploadClientSecret"          ,String             ( "313baf0c7b4d3ff" )),
     OPTION("showSelectionGeometry"       , BoundedInt        ( 0, 5, 4       )),
@@ -366,6 +385,52 @@ void ConfigHandler::setAllTheButtons()
     setValue(QStringLiteral("buttons"), QVariant::fromValue(buttonlist));
 }
 
+// Keys of the settings that are kept separately for each tool. Tools that are
+// not listed here (including CaptureTool::NONE) have no settings of their own
+static QString toolColorKey(CaptureTool::Type toolType)
+{
+    switch (toolType) {
+        case CaptureTool::TYPE_PENCIL:
+            return QStringLiteral("drawColorPencil");
+        case CaptureTool::TYPE_DRAWER:
+            return QStringLiteral("drawColorLine");
+        case CaptureTool::TYPE_ARROW:
+            return QStringLiteral("drawColorArrow");
+        case CaptureTool::TYPE_SELECTION:
+            return QStringLiteral("drawColorSelection");
+        case CaptureTool::TYPE_RECTANGLE:
+            return QStringLiteral("drawColorRectangle");
+        case CaptureTool::TYPE_CIRCLE:
+            return QStringLiteral("drawColorCircle");
+        case CaptureTool::TYPE_MARKER:
+            return QStringLiteral("drawColorMarker");
+        case CaptureTool::TYPE_TEXT:
+            return QStringLiteral("drawColorText");
+        case CaptureTool::TYPE_CIRCLECOUNT:
+            return QStringLiteral("drawColorCircleCounter");
+        default:
+            return {};
+    }
+}
+
+static QString toolThicknessKey(CaptureTool::Type toolType)
+{
+    switch (toolType) {
+        case CaptureTool::TYPE_PENCIL:
+            return QStringLiteral("drawThicknessPencil");
+        case CaptureTool::TYPE_DRAWER:
+            return QStringLiteral("drawThicknessLine");
+        case CaptureTool::TYPE_ARROW:
+            return QStringLiteral("drawThicknessArrow");
+        case CaptureTool::TYPE_SELECTION:
+            return QStringLiteral("drawThicknessSelection");
+        case CaptureTool::TYPE_CIRCLE:
+            return QStringLiteral("drawThicknessCircle");
+        default:
+            return {};
+    }
+}
+
 void ConfigHandler::setToolSize(CaptureTool::Type toolType, int size)
 {
     if (toolType == CaptureTool::TYPE_TEXT) {
@@ -379,10 +444,21 @@ void ConfigHandler::setToolSize(CaptureTool::Type toolType, int size)
     } else if (toolType == CaptureTool::TYPE_CIRCLECOUNT) {
         setDrawCircleCounterSize(size);
     } else {
-        // All other tools are sharing the same size. CaptureTool::NONE lands
-        // here too: no tool button is active, but the size still belongs to
-        // the shared bucket, which is what toolSize() returns for NONE.
-        setDrawThickness(size);
+        // Pencil, Line, Arrow, Selection and Circle have their own size.
+        // Any other case (CaptureTool::NONE, i.e. an object is selected, or
+        // a tool without size) must not change the size of a tool.
+        const QString key = toolThicknessKey(toolType);
+        if (key.isEmpty()) {
+            return;
+        }
+        // Do not create the key just by selecting the tool: until the size is
+        // changed, the tool follows drawThickness
+        if (!m_settings.contains(key) && size == drawThickness()) {
+            return;
+        }
+        if (!m_settings.contains(key) || size != value(key).toInt()) {
+            setValue(key, size);
+        }
     }
 }
 
@@ -399,9 +475,35 @@ int ConfigHandler::toolSize(CaptureTool::Type toolType)
     } else if (toolType == CaptureTool::TYPE_CIRCLECOUNT) {
         return drawCircleCounterSize();
     } else {
-        // All other tools are sharing the same size
+        const QString key = toolThicknessKey(toolType);
+        if (!key.isEmpty() && m_settings.contains(key)) {
+            return value(key).toInt();
+        }
+        // Not set yet (or a tool without its own size): use the old shared one
         return drawThickness();
     }
+}
+
+void ConfigHandler::setToolColor(CaptureTool::Type toolType,
+                                 const QColor& color)
+{
+    const QString key = toolColorKey(toolType);
+    if (key.isEmpty()) {
+        return;
+    }
+    if (!m_settings.contains(key) || color != value(key).value<QColor>()) {
+        setValue(key, QVariant::fromValue(color));
+    }
+}
+
+QColor ConfigHandler::toolColor(CaptureTool::Type toolType)
+{
+    const QString key = toolColorKey(toolType);
+    if (!key.isEmpty() && m_settings.contains(key)) {
+        return value(key).value<QColor>();
+    }
+    // Not set yet (or a tool without its own color): use the old shared one
+    return drawColor();
 }
 
 // DEFAULTS

@@ -22,6 +22,16 @@ ColorPicker::ColorPicker(QWidget* parent)
         }
     }
 }
+void ColorPicker::setCurrentColor(const QColor& color)
+{
+    for (int i = 0; i < m_colorList.size(); ++i) {
+        if (m_colorList.at(i) == color) {
+            updateSelection(i);
+            break;
+        }
+    }
+}
+
 void ColorPicker::setNewColor()
 {
     emit colorSelected(m_colorList.at(m_selectedIndex));

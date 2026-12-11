@@ -805,7 +805,8 @@ void CaptureWidget::showColorPicker(const QPoint& pos)
         m_captureToolObjectsBackup = m_captureToolObjects;
     }
 
-    // Call color picker
+    // Call color picker, highlighting the color currently in use
+    m_colorPicker->setCurrentColor(m_context.color);
     m_colorPicker->move(pos.x() - m_colorPicker->width() / 2,
                         pos.y() - m_colorPicker->height() / 2);
     m_colorPicker->raise();
@@ -1037,7 +1038,7 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
         m_colorPicker->setNewColor();
         m_colorPicker->hide();
         if (!m_context.color.isValid()) {
-            m_context.color = ConfigHandler().drawColor();
+            m_context.color = ConfigHandler().toolColor(activeButtonToolType());
             m_panel->show();
         }
     } else if (m_mouseIsClicked) {
@@ -1434,6 +1435,15 @@ void CaptureWidget::setState(CaptureToolButton* b)
         }
         m_context.toolSize = ConfigHandler().toolSize(activeButtonToolType());
         emit toolSizeChanged(m_context.toolSize);
+        if (m_activeButton) {
+            // Each tool remembers its own color
+            const QColor toolColor =
+              ConfigHandler().toolColor(activeButtonToolType());
+            if (toolColor != m_context.color) {
+                m_context.color = toolColor;
+                emit colorChanged(toolColor);
+            }
+        }
         updateCursor();
         updateSelectionState();
         updateTool(b->tool());
@@ -1567,7 +1577,12 @@ void CaptureWidget::setDrawColor(const QColor& c)
 {
     m_context.color = c;
     if (m_context.color.isValid()) {
-        ConfigHandler().setDrawColor(m_context.color);
+        // Remember the color for the active tool only. With no tool active
+        // (e.g. an object is selected) no remembered color is changed.
+        if (m_activeButton) {
+            ConfigHandler().setToolColor(activeButtonToolType(),
+                                         m_context.color);
+        }
         emit colorChanged(c);
         // Update mouse preview
         updateTool(activeButtonTool());
